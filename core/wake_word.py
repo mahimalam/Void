@@ -118,10 +118,18 @@ class WakeWordDetector:
             model_path = Path(self._cfg.model_path)
             if model_path.exists():
                 models_to_load.append(str(model_path))
-            elif getattr(self._cfg, "fallback_builtin", None):
-                models_to_load.append(self._cfg.fallback_builtin)
-            else:
-                models_to_load = ["hey_jarvis"]
+
+            # Also load hey_jarvis if present so user can trigger with either 'Void' or 'Hey Jarvis'
+            wakeword_dir = model_path.parent if model_path.parent.exists() else Path("data/wakeword")
+            hey_jarvis_path = wakeword_dir / "hey_jarvis_v0.1.onnx"
+            if hey_jarvis_path.exists() and str(hey_jarvis_path) not in models_to_load:
+                models_to_load.append(str(hey_jarvis_path))
+
+            if not models_to_load:
+                if getattr(self._cfg, "fallback_builtin", None):
+                    models_to_load.append(self._cfg.fallback_builtin)
+                else:
+                    models_to_load = ["hey_jarvis"]
 
             self._model = openwakeword.Model(
                 wakeword_models=models_to_load,
@@ -170,8 +178,9 @@ class WakeWordDetector:
                 await asyncio.sleep(0.005)
                 continue
 
-            audio_int16 = (frame.samples * 32767).astype(np.int16) if frame.samples.dtype == np.float32 else frame.samples
+            audio_int16 = (np.clip(frame.samples, -1.0, 1.0) * 32767).astype(np.int16) if frame.samples.dtype == np.float32 else frame.samples
             predictions = self._model.predict(audio_int16)
+            self._last_predictions = predictions
             if startup_grace_frames > 0:
                 startup_grace_frames -= 1
                 yield 0.0
@@ -330,7 +339,8 @@ class WakeWordDetector:
             frames += 1
             # Log peak scores every ~2 seconds so you can tune your speaking volume
             if frames % 30 == 0:
-                self._log.info("wake_scores", current=round(score, 4), best=round(best_recent, 4), thresh=threshold)
+                details = {k: round(v, 4) for k, v in getattr(self, "_last_predictions", {}).items()}
+                self._log.info("wake_scores", current=round(score, 4), best=round(best_recent, 4), thresh=threshold, models=details)
 
             if score > threshold and (now - self._last_trigger) > self._cooldown_s:
                 self._last_trigger = now
