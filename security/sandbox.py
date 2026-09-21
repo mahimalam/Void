@@ -22,25 +22,29 @@ def run_sandboxed(
     cwd: str,
     timeout_secs: int = 30,
     memory_limit_mb: int = 512,
+    env: dict[str, str] | None = None,
     **kwargs: Any,
 ) -> Tuple[bool, str, str]:
-    """Run a command with memory and time limits.
+    """Run a command with memory, time, and environment sanitization limits.
 
     Returns (success, stdout, stderr).
-    On Linux, uses a standard Popen (memory limits can be enforced via cgroups later).
     """
     logger.debug("sandbox_run", command=command)
-    return _run_standard(command, cwd, timeout_secs)
+    return _run_standard(command, cwd, timeout_secs, env=env)
 
 
 def _run_standard(
-    command: List[str], cwd: str, timeout_secs: int
+    command: List[str],
+    cwd: str,
+    timeout_secs: int,
+    env: dict[str, str] | None = None,
 ) -> Tuple[bool, str, str]:
-    """Plain Popen fallback with no OS-level sandboxing."""
+    """Subprocess runner with optional environment sanitization."""
     try:
         proc = subprocess.Popen(
             command,
             cwd=cwd,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

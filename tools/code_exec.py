@@ -76,7 +76,8 @@ async def run_python(code: str) -> ToolResult:
             command=command,
             cwd=str(sandbox),
             timeout_secs=_DEFAULT_TIMEOUT,
-            memory_limit_mb=512
+            memory_limit_mb=512,
+            env=_safe_env(),
         )
 
         stdout = _truncate_output(stdout)
@@ -124,7 +125,8 @@ async def run_shell(command: str) -> ToolResult:
             command=shell_cmd,
             cwd=str(sandbox),
             timeout_secs=_DEFAULT_TIMEOUT,
-            memory_limit_mb=512
+            memory_limit_mb=512,
+            env=_safe_env(),
         )
 
         stdout = _truncate_output(stdout)
