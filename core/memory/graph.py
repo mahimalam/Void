@@ -126,6 +126,15 @@ class KnowledgeGraph:
         except Exception as e:
             _log.error("knowledge_graph_add_failed", error=str(e))
 
+    async def add_entity(self, entity: str, entity_type: str = "concept") -> None:
+        """Helper to register an entity node in the graph."""
+        await self.add_edge(entity, "is_a", entity_type)
+
+    async def add_relation(self, subject: str, obj: str, relation_type: str = "associated_with") -> None:
+        """Helper to register a relation between two entities."""
+        await self.add_edge(subject, relation_type, obj)
+
+
     async def spread_activation(
         self, start_nodes: list[str], max_hops: int = 2, threshold: float = 0.3
     ) -> list[dict[str, Any]]:

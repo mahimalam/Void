@@ -199,10 +199,11 @@ async def memorize(fact: str) -> ToolResult:
             words = [w.strip(".,!?:;\"'()[]{}").lower() for w in clean_fact.split()]
             stop = {"the", "a", "an", "is", "are", "was", "were", "my", "i", "to", "of", "and", "in", "that", "it"}
             meaningful = [w for w in words if len(w) > 2 and w not in stop]
-            for w in meaningful[:5]:
-                await graph.add_entity(w, entity_type="concept")
             if len(meaningful) >= 2:
-                await graph.add_relation(meaningful[0], meaningful[1], relation_type="associated_with")
+                for i in range(min(len(meaningful) - 1, 4)):
+                    await graph.add_edge(meaningful[i], "associated_with", meaningful[i + 1])
+            elif len(meaningful) == 1:
+                await graph.add_edge(meaningful[0], "is_a", "concept")
 
         return ToolResult(success=True, data=f"Fact memorized successfully: \"{clean_fact}\"")
     except Exception as e:
