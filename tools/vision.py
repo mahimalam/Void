@@ -43,41 +43,77 @@ async def capture_screen() -> ToolResult:
     filename = f"screenshot_{time.time():.3f}.jpg"
     filepath = sandbox / filename
 
+    captured = False
+    error_reasons = []
+
+    # 1. Try native KDE Spectacle (fastest on KDE Wayland)
     try:
-        # Use native KDE Spectacle for ultra-fast, Wayland-compatible screen capture
-        # -b: background (no GUI)
-        # -n: nonotify (no popup)
-        # -o: output file
         result = await asyncio.to_thread(
             subprocess.run,
             ["spectacle", "-b", "-n", "-o", str(filepath)],
             capture_output=True,
-            text=True
+            text=True,
+            timeout=10,
         )
-        
-        if result.returncode != 0:
-            return ToolResult(
-                success=False, 
-                error=f"Failed to capture screen with Spectacle: {result.stderr}"
+        if result.returncode == 0 and filepath.exists() and filepath.stat().st_size > 0:
+            captured = True
+        else:
+            error_reasons.append(f"spectacle: {result.stderr.strip() or 'failed'}")
+    except (FileNotFoundError, subprocess.TimeoutExpired, Exception) as e:
+        error_reasons.append(f"spectacle: {e}")
+
+    # 2. Try Pillow ImageGrab (cross-platform Windows, Mac, Linux X11)
+    if not captured:
+        try:
+            def _grab_pil() -> bool:
+                from PIL import ImageGrab
+                img = ImageGrab.grab()
+                img.save(str(filepath), "JPEG", quality=85)
+                return filepath.exists() and filepath.stat().st_size > 0
+
+            captured = await asyncio.to_thread(_grab_pil)
+        except Exception as e:
+            error_reasons.append(f"ImageGrab: {e}")
+
+    # 3. Try generic Linux Wayland (grim)
+    if not captured:
+        try:
+            res = await asyncio.to_thread(
+                subprocess.run,
+                ["grim", str(filepath)],
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
+            if res.returncode == 0 and filepath.exists() and filepath.stat().st_size > 0:
+                captured = True
+            else:
+                error_reasons.append(f"grim: {res.stderr.strip() or 'failed'}")
+        except Exception as e:
+            error_reasons.append(f"grim: {e}")
 
-        if not filepath.exists():
-            return ToolResult(success=False, error="Spectacle completed but file was not created.")
+    if not captured:
+        return ToolResult(
+            success=False,
+            error=f"Failed to capture screen across all backends. Errors: {'; '.join(error_reasons)}"
+        )
 
-        return ToolResult(
-            success=True,
-            data=str(filepath),
-            metadata={
-                "path": str(filepath),
-                "pruned_old_files": pruned,
-                "retained_max": _MAX_SCREENSHOTS_KEPT,
-                "privacy_note": "May contain sensitive content; user is responsible.",
-            },
-        )
-    except FileNotFoundError:
-        return ToolResult(
-            success=False, 
-            error="Spectacle is not installed. Native KDE Wayland capture failed."
-        )
-    except Exception as e:
-        return ToolResult(success=False, error=f"Error capturing screen: {str(e)}")
+    # Attach base64 data for multimodal consumption
+    import base64
+    try:
+        with open(filepath, "rb") as f:
+            b64_data = base64.b64encode(f.read()).decode("utf-8")
+    except Exception:
+        b64_data = ""
+
+    return ToolResult(
+        success=True,
+        data=f"Screenshot captured successfully: {filepath}",
+        metadata={
+            "path": str(filepath),
+            "base64": b64_data,
+            "pruned_old_files": pruned,
+            "retained_max": _MAX_SCREENSHOTS_KEPT,
+            "privacy_note": "May contain sensitive content; user is responsible.",
+        },
+    )
