@@ -82,6 +82,34 @@ class STTEngine:
             wf.writeframes(audio_int16.tobytes())
         return buf.getvalue()
 
+    def _get_vocabulary_data(self) -> tuple[list[str], dict[str, str]]:
+        """Load keywords and replacement pairs from data/vocabulary.txt."""
+        from pathlib import Path
+        vocab_path = Path("data/vocabulary.txt")
+        if not vocab_path.exists():
+            return [], {}
+
+        keywords: list[str] = []
+        corrections: dict[str, str] = {}
+        try:
+            for line in vocab_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "->" in line:
+                    parts = line.split("->", 1)
+                    misheard = parts[0].strip().lower()
+                    canonical = parts[1].strip()
+                    if canonical:
+                        keywords.append(canonical)
+                        if misheard:
+                            corrections[misheard] = canonical
+                else:
+                    keywords.append(line)
+        except Exception as e:
+            self._log.debug("failed_reading_vocabulary_txt", error=str(e))
+        return keywords[:50], corrections
+
     async def transcribe(
         self,
         audio: np.ndarray,
@@ -94,12 +122,22 @@ class STTEngine:
             raise STTError("DEEPGRAM_API_KEY not configured.", spoken="I cannot hear you, my STT key is missing.")
 
         wav_bytes = await asyncio.to_thread(self._numpy_to_wav_bytes, audio, 16000)
+        keywords, corrections = self._get_vocabulary_data()
         
         t0 = time.perf_counter()
         try:
             client = self._get_http_client()
+            params: dict[str, Any] = {
+                "model": "nova-3",
+                "smart_format": "true",
+                "language": "en",
+            }
+            if keywords:
+                params["keywords"] = keywords
+
             response = await client.post(
-                "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en",
+                "https://api.deepgram.com/v1/listen",
+                params=params,
                 headers={
                     "Authorization": f"Token {self._api_key}",
                     "Content-Type": "audio/wav"
@@ -121,6 +159,12 @@ class STTEngine:
                 text = ""
                 avg_logprob = -2.0
                 confidence = 0.0
+
+            # Apply vocabulary phonetic corrections
+            if text and corrections:
+                import re
+                for misheard, canonical in corrections.items():
+                    text = re.sub(rf"\b{re.escape(misheard)}\b", canonical, text, flags=re.IGNORECASE)
                 
             elapsed_ms = round((time.perf_counter() - t0) * 1000)
             
