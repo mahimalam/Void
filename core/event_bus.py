@@ -186,9 +186,10 @@ async def start_websocket_server(bus: EventBus, port: int = 9001) -> None:
                     if cmd == "shutdown":
                         bus._log.info("shutdown_command_received_via_websocket")
                         # Cancel all running tasks to trigger a graceful shutdown
-                        # This triggers the finally blocks in core/main.py
+                        current = asyncio.current_task()
                         for task in asyncio.all_tasks():
-                            task.cancel()
+                            if task is not current and not task.done():
+                                task.cancel()
                     elif cmd == "wake":
                         bus._log.info("wake_command_received_via_websocket")
                         from core.wake_word import WakeWordDetector
