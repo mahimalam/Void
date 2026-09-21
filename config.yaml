@@ -24,14 +24,14 @@ audio:
   output_device: "Default Sink"
   frame_ms: 80                 # Frame duration (ms). 80 ms @ 16 kHz = 1280 samples.
   channels: 1
-  gain: 1.5                    # Input gain multiplier (1.5x boost ensures speech is clear even from a distance).
+  gain: 2.0                    # Input gain multiplier (boosted to 2.0x for clear speech capture).
 
 # --- Wake word ---
 wake_word:
   # Custom trained high-precision model for 'Hey Void' and 'Void'
   model_path: data/wakeword/void.onnx
   fallback_builtin: null
-  threshold: 0.50              # Standard high-confidence threshold for 'Hey Void' and 'Void'
+  threshold: 0.40              # Sensitive responsive threshold (accepts both Void and Hey Jarvis)
   cooldown_ms: 1500            # Ignore additional detections within this window.
   keyboard_trigger: true       # true = Enter key ALSO wakes VOID (runs in parallel with
                                # wake word — say 'Hey Void' / 'Void' OR press Enter in the terminal)
