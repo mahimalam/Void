@@ -15,16 +15,19 @@ else
 fi
 
 # Create virtual environment if it doesn't exist
-if [ ! -d ".venv" ]; then
-    echo "Creating Python virtual environment in .venv..."
-    python3.11 -m venv .venv
+VENV_DIR=".venv-linux"
+if [ ! -d "$VENV_DIR" ] && [ ! -d ".venv" ]; then
+    echo "Creating Python virtual environment in $VENV_DIR..."
+    python3.11 -m venv "$VENV_DIR"
+elif [ -d ".venv" ]; then
+    VENV_DIR=".venv"
 else
-    echo "Virtual environment already exists."
+    echo "Virtual environment already exists ($VENV_DIR)."
 fi
 
 # Activate venv and install requirements
 echo "Installing Python dependencies..."
-source .venv/bin/activate
+source "$VENV_DIR/bin/activate"
 pip install --upgrade pip
 pip install -r requirements.txt
 
