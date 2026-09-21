@@ -199,10 +199,9 @@ class AudioInput:
 
             if self._aec is not None:
                 samples = self._aec.process(samples)
-            # Apply input gain scaling if specified
+            # Apply input gain scaling and ensure samples stay strictly in [-1.0, 1.0]
             gain = getattr(self._cfg, 'gain', 1.0)
-            if gain != 1.0:
-                samples = np.clip(samples * gain, -1.0, 1.0)
+            samples = np.clip(samples * gain, -1.0, 1.0)
 
             try:
                 from core.metrics import GLOBAL_WATCHDOG
