@@ -6,6 +6,7 @@ Guarded against mouseinfo's sys.exit(1) on Linux systems without Tkinter.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
@@ -45,7 +46,7 @@ async def click_screen(x: int, y: int) -> ToolResult:
         return ToolResult(success=False, error=err or "pyautogui unavailable")
 
     try:
-        pyautogui.click(x=x, y=y)
+        await asyncio.to_thread(pyautogui.click, x=x, y=y)
         return ToolResult(success=True, data=f"Clicked at ({x}, {y})")
     except (Exception, BaseException) as e:
         return ToolResult(success=False, error=f"Failed to click: {e}")
@@ -63,7 +64,7 @@ async def type_text(text: str) -> ToolResult:
         return ToolResult(success=False, error=err or "pyautogui unavailable")
 
     try:
-        pyautogui.typewrite(text)
+        await asyncio.to_thread(pyautogui.typewrite, text)
         return ToolResult(success=True, data=f"Typed text: {text}")
     except (Exception, BaseException) as e:
         return ToolResult(success=False, error=f"Failed to type text: {e}")
@@ -84,9 +85,9 @@ async def press_key(key: str) -> ToolResult:
         if "," in key:
             # Hotkey like "ctrl,c"
             keys = [k.strip() for k in key.split(",")]
-            pyautogui.hotkey(*keys)
+            await asyncio.to_thread(pyautogui.hotkey, *keys)
         else:
-            pyautogui.press(key)
+            await asyncio.to_thread(pyautogui.press, key)
         return ToolResult(success=True, data=f"Pressed key: {key}")
     except (Exception, BaseException) as e:
         return ToolResult(success=False, error=f"Failed to press key: {e}")
