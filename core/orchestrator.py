@@ -267,6 +267,8 @@ class VoiceOrchestrator:
 
         # Start background telemetry loop
         stats_task = asyncio.create_task(self._stats_loop())
+        # Start background daily memory maintenance loop (synaptic decay + WAL pruning)
+        self._maintenance_task = asyncio.create_task(self._maintenance_loop())
 
         # 2026-06-20: install the Ctrl+Space push-to-talk
         # keyboard hook. The listener runs on its own
@@ -312,6 +314,8 @@ class VoiceOrchestrator:
                     self._log.warning("observer_shutdown_timeout", grace_s=grace)
                 except Exception as e:
                     self._log.error("observer_shutdown_error", error=str(e))
+            if getattr(self, "_maintenance_task", None) is not None and not self._maintenance_task.done():
+                self._maintenance_task.cancel()
             # (Compaction has been replaced by the Write-Ahead Log engine)
             if getattr(self, "_history", None) is not None:
                 try:
@@ -2210,6 +2214,36 @@ class VoiceOrchestrator:
                 self._log.error("stats_loop_error", error=str(e))
                 
             await asyncio.sleep(2.0)
+
+    async def _maintenance_loop(self) -> None:
+        """Periodic maintenance: applies synaptic decay and prunes processed WAL turns once per day."""
+        while not self._shutdown:
+            try:
+                # Sleep in short increments for responsive shutdown (8640 * 10s = 24h)
+                for _ in range(8640):
+                    if self._shutdown:
+                        return
+                    await asyncio.sleep(10)
+
+                if self._knowledge_graph is not None:
+                    try:
+                        pruned_edges = await self._knowledge_graph.apply_synaptic_decay(decay_rate=0.05, prune_threshold=0.1)
+                        self._log.info("daily_synaptic_decay_applied", pruned_edges=pruned_edges)
+                    except Exception as ge:
+                        self._log.warning("daily_synaptic_decay_failed", error=str(ge))
+
+                if self._wal is not None:
+                    try:
+                        pruned_wal = await self._wal.prune_processed_turns(retention_days=14)
+                        self._log.info("daily_wal_pruning_completed", pruned_turns=pruned_wal)
+                    except Exception as we:
+                        self._log.warning("daily_wal_pruning_failed", error=str(we))
+
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                self._log.error("maintenance_loop_error", error=str(e))
+                await asyncio.sleep(60)
 
 
 def _fmt_turn_ms(timings: dict[str, float]) -> str:
