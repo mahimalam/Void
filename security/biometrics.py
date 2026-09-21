@@ -28,8 +28,8 @@ _VOICEPRINT_FILE: Path = _DATA_DIR / "voiceprint.npy"
 _MODEL_CACHE_DIR: Path = _DATA_DIR / "speechbrain_cache"
 
 # Similarity threshold: values above this are accepted as the owner.
-# 0.20 rejects strangers while accepting the enrolled speaker across sessions.
-COSINE_THRESHOLD: float = 0.20
+# 0.65 is the standard threshold for ECAPA-TDNN 192-d cosine similarity to prevent false acceptance.
+COSINE_THRESHOLD: float = 0.65
 
 _classifier = None
 # M4: a module-level asyncio.Lock that serialises the first
@@ -51,12 +51,14 @@ def _get_classifier_lock() -> asyncio.Lock:
     return _classifier_load_lock
 
 
-def configure(data_dir: Path) -> None:
+def configure(data_dir: Path, threshold: float | None = None) -> None:
     """Set absolute paths for all data files (call once from main.py)."""
-    global _DATA_DIR, _VOICEPRINT_FILE, _MODEL_CACHE_DIR
+    global _DATA_DIR, _VOICEPRINT_FILE, _MODEL_CACHE_DIR, COSINE_THRESHOLD
     _DATA_DIR = data_dir
     _VOICEPRINT_FILE = data_dir / "voiceprint.npy"
     _MODEL_CACHE_DIR = data_dir / "speechbrain_cache"
+    if threshold is not None:
+        COSINE_THRESHOLD = threshold
 
 
 def voiceprint_path() -> Path:
