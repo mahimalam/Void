@@ -304,14 +304,13 @@ class BrainRouter:
         )
 
         try:
-            # Always bypass tools for local Qwen — small models (<7B)
-            # hallucinate tool calls from garbage transcripts. Tools are
-            # only reliable with Gemini's native function calling. When
-            # Gemini is unavailable, Qwen answers conversationally only.
+            # Respect bypass_tools parameter. If tool execution is requested,
+            # allow local Qwen to receive tool_schema_text.
+            effective_schema = None if bypass_tools else tool_schema_text
             async for item in self._local_stream_with_tools(
-                text, messages, system_prompt, tool_schema_text,
+                text, messages, system_prompt, effective_schema,
                 model_name=self._cfg.brains.brain1_primary.name,
-                bypass_tools=True,
+                bypass_tools=bypass_tools,
             ):
                 yield item
             return
