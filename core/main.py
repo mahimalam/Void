@@ -236,7 +236,10 @@ async def main(config_path: str = "config.yaml") -> None:
             note="Aura-2: andromeda-en (Jarvis) / amalthea-en (Hey Jarvis)",
         )
     else:
-        log.info("tts_using_piper_local", note="No Deepgram key — using Piper.")
+        log.warning(
+            "tts_unconfigured",
+            note="No DEEPGRAM_API_KEY found in data/.env. Voice synthesis output is disabled.",
+        )
 
     # --- 6. Initialize Phase 2: Tool System ---
     tool_registry = None
@@ -405,20 +408,31 @@ def _acquire_single_instance_mutex() -> bool:
     The lock is automatically released by the OS when this process exits,
     even if it crashes.
     """
-    import fcntl
-    
-    lock_file = "/tmp/jarvis_single_instance.lock"
-    # O_RDWR | O_CREAT
+    import tempfile
+    lock_file = os.path.join(tempfile.gettempdir(), "jarvis_single_instance.lock")
+
     try:
+        import fcntl
         fd = os.open(lock_file, os.O_RDWR | os.O_CREAT, 0o666)
-    except OSError:
-        return False
-        
-    try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        # We intentionally leak the file descriptor 'fd' so the lock 
-        # is held for the lifetime of the process.
         return True
+    except ImportError:
+        # Windows platform support
+        try:
+            import msvcrt
+            fd = os.open(lock_file, os.O_RDWR | os.O_CREAT)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return True
+        except (IOError, OSError, ImportError):
+            try:
+                import socket
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.bind(("127.0.0.1", 47832))
+                global _single_instance_sock
+                _single_instance_sock = sock
+                return True
+            except OSError:
+                return False
     except (IOError, OSError):
         return False
 
