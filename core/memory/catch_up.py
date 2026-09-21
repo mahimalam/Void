@@ -108,17 +108,19 @@ async def run_catch_up(wal: 'MemoryWAL', vector_engine: 'VectorEngine', graph: '
                         if match:
                             await graph.add_edge("user", "allergic_to", match.group(1).strip().strip(".,!?"), weight=1.0, is_pinned=True)
 
-                    # Technology / Asset Usage Relations
-                    if "uses" in lower_content:
-                        parts = lower_content.split("uses")
-                        if len(parts) == 2 and parts[0].strip() and parts[1].strip():
-                            await graph.add_edge(parts[0].strip(), "uses", parts[1].strip().strip(".,!?"), weight=0.6)
+                    # Technology / Asset Usage Relations (requires word boundaries)
+                    uses_match = re.search(r"\b([a-z0-9_\s]{1,30})\s+\buses\b\s+([a-z0-9_\s]{1,40})", lower_content)
+                    if uses_match:
+                        subj, obj = uses_match.group(1).strip(), uses_match.group(2).strip().strip(".,!?")
+                        if subj and obj:
+                            await graph.add_edge(subj, "uses", obj, weight=0.6)
                             
-                    # Ownership Relations
-                    if "owns" in lower_content:
-                        parts = lower_content.split("owns")
-                        if len(parts) == 2 and parts[0].strip() and parts[1].strip():
-                            await graph.add_edge(parts[0].strip(), "owns", parts[1].strip().strip(".,!?"), weight=0.8)
+                    # Ownership Relations (requires word boundaries)
+                    owns_match = re.search(r"\b([a-z0-9_\s]{1,30})\s+\bowns\b\s+([a-z0-9_\s]{1,40})", lower_content)
+                    if owns_match:
+                        subj, obj = owns_match.group(1).strip(), owns_match.group(2).strip().strip(".,!?")
+                        if subj and obj:
+                            await graph.add_edge(subj, "owns", obj, weight=0.8)
 
                     # Family / Relationship Relations (Permanently Pinned Core Memory)
                     if "wife" in lower_content or "husband" in lower_content:
