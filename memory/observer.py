@@ -69,6 +69,22 @@ async def run_observer(
         return
 
     if not rows:
+        # Fallback: check recent turns from WAL database so observer can analyze real interactions
+        wal_path = db_path.parent / "memory_wal.db"
+        if wal_path.exists():
+            try:
+                import aiosqlite
+                async with aiosqlite.connect(str(wal_path)) as conn:
+                    cursor = await conn.execute(
+                        "SELECT timestamp, role || ': ' || content FROM memory_wal "
+                        "WHERE timestamp >= datetime('now', '-7 days') "
+                        "ORDER BY id DESC LIMIT 200"
+                    )
+                    rows = await cursor.fetchall()
+            except Exception as wal_err:
+                logger.debug("observer_wal_fallback_failed", error=str(wal_err))
+
+    if not rows:
         logger.info("observer_skipped_no_data")
         return
 
