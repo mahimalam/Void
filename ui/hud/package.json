@@ -11,6 +11,6 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "electron": "^41.10.3"
+    "electron": "^45.8.2"
   }
 }
